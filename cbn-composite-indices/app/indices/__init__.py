@@ -26,7 +26,8 @@ from sqlalchemy import select
 
 from app.extensions import db
 from app.indices import exports
-from app.indices.configs import INDICES, INDEX_ORDER, get_config
+from app.indices.presentation import build_result_view
+from app.indices.registry import all_configs, load_config
 from app.models import IndexRun
 
 indices_bp = Blueprint("indices", __name__, url_prefix="/indices")
@@ -67,8 +68,9 @@ def _template_columns(config):
 @login_required
 def download_template(code):
     """Download a header-only CSV or Excel upload template for one index."""
-    config = INDICES.get(code.strip().upper())
-    if config is None:
+    try:
+        config = load_config(code)
+    except KeyError:
         abort(404)
 
     fmt = (request.args.get("fmt") or "csv").lower()
@@ -94,16 +96,17 @@ def download_template(code):
 @indices_bp.get("/")
 @login_required
 def landing():
+    configs = all_configs()
     catalogue = [
         {
-            "code": code,
-            "name": INDICES[code].name,
-            "kind": INDICES[code].kind,
-            "description": INDICES[code].description,
-            "indicators": len(INDICES[code].columns),
-            "pillars": len(INDICES[code].pillars),
+            "code": config.code,
+            "name": config.name,
+            "kind": config.kind,
+            "description": config.description,
+            "indicators": len(config.columns),
+            "pillars": len(config.pillars),
         }
-        for code in INDEX_ORDER
+        for config in configs
     ]
     recent = db.session.scalars(
         select(IndexRun)
@@ -119,7 +122,7 @@ def landing():
 def upload_form():
     return render_template(
         "indices/upload.html",
-        indices=[INDICES[c] for c in INDEX_ORDER],
+        indices=all_configs(),
     )
 
 
@@ -127,7 +130,9 @@ def upload_form():
 @login_required
 def upload_submit():
     index_type = (request.form.get("index_type") or "").strip().upper()
-    if index_type not in INDICES:
+    try:
+        config = load_config(index_type)
+    except KeyError:
         flash("Choose a valid index before uploading a file.", "info")
         return redirect(url_for("indices.upload_form"))
 
@@ -159,7 +164,7 @@ def upload_submit():
 
     compute_indices.delay(run.id)
 
-    flash(f"{get_config(index_type).name} run queued.", "success")
+    flash(f"{config.name} run queued.", "success")
     return redirect(url_for("indices.run_detail", run_id=run.id))
 
 
@@ -192,7 +197,12 @@ def run_detail(run_id):
     if run is None or run.user_id != current_user.id:
         abort(404)
     result = _load_result(run)
-    return render_template("indices/detail.html", run=run, result=result, config=INDICES.get(run.index_type))
+    try:
+        config = load_config(run.index_type)
+    except KeyError:
+        config = None
+    view = build_result_view(result) if result else None
+    return render_template("indices/detail.html", run=run, result=result, view=view, config=config)
 
 
 @indices_bp.get("/<int:run_id>/status")

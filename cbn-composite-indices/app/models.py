@@ -1,5 +1,5 @@
 from flask_login import UserMixin
-from sqlalchemy import CheckConstraint, Index, func
+from sqlalchemy import Boolean, CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -63,3 +63,60 @@ class IndexRun(db.Model):
     finished_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     user = db.relationship("User", back_populates="index_runs")
+
+
+class IndexDefinition(db.Model):
+    """An index and its display metadata, stored in the database."""
+
+    __tablename__ = "index_definitions"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('quarterly', 'household')",
+            name="ck_index_definitions_kind",
+        ),
+        Index("ix_index_definitions_display_order", "display_order"),
+    )
+
+    code = db.Column(db.String(8), primary_key=True)
+    name = db.Column(db.String(255), nullable=False)
+    kind = db.Column(db.String(16), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    period_col = db.Column(db.String(64), nullable=True)
+    display_order = db.Column(db.Integer, nullable=False, default=0)
+
+    variables = db.relationship(
+        "IndexVariable",
+        back_populates="definition",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="IndexVariable.position",
+    )
+
+
+class IndexVariable(db.Model):
+    """One indicator/variable belonging to an index definition."""
+
+    __tablename__ = "index_variables"
+    __table_args__ = (
+        CheckConstraint("polarity IN (-1, 1)", name="ck_index_variables_polarity"),
+        ForeignKeyConstraint(
+            ["index_code"],
+            ["index_definitions.code"],
+            name="fk_index_variables_index_code",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("index_code", "code", name="uq_index_variables_index_code_code"),
+        Index("ix_index_variables_index_code_position", "index_code", "position"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    index_code = db.Column(db.String(8), nullable=False)
+    code = db.Column(db.String(16), nullable=False)
+    label = db.Column(db.String(255), nullable=False)
+    pillar = db.Column(db.String(120), nullable=False)
+    polarity = db.Column(db.Integer, nullable=False)
+    source = db.Column(db.String(80), nullable=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    is_active = db.Column(Boolean, nullable=False, default=True)
+
+    definition = db.relationship("IndexDefinition", back_populates="variables")

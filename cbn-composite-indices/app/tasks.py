@@ -13,7 +13,7 @@ import pandas as pd
 
 from app.extensions import celery, db
 from app.indices.calculators import compute
-from app.indices.configs import get_config
+from app.indices.registry import load_config
 from app.models import IndexRun
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def compute_indices(self, run_id: int):
     result_path = _result_folder() / result_key
 
     try:
-        config = get_config(run.index_type)
+        config = load_config(run.index_type)
         data = _load_dataframe(run.upload_key)
         result = compute(config, data)
     except Exception as exc:  # noqa: BLE001 - surface any failure to the user

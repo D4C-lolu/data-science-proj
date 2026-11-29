@@ -3,6 +3,7 @@ import pytest
 from app import create_app
 from app.config import Config
 from app.extensions import db
+from app.indices.registry import seed_registry
 
 
 class TestConfig(Config):
@@ -31,6 +32,7 @@ def app(tmp_path):
     app = create_app(config)
     with app.app_context():
         db.create_all()
+        seed_registry()
         yield app
         db.session.remove()
         db.drop_all()

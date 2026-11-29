@@ -6,29 +6,89 @@
     <meta name="description" content="A workspace for computing and exploring CBN composite indices.">
     <title>{% block title %}CBN Composite Indices{% endblock %}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              ink: {
+                900: '#0b2239',
+                800: '#123451',
+                700: '#1b476b'
+              },
+              brand: {
+                50: '#eff6ff',
+                100: '#dbeafe',
+                200: '#bfdbfe',
+                500: '#2f7ad6',
+                600: '#1f61b6',
+                700: '#194e94'
+              },
+              gold: {
+                400: '#e6b455',
+                500: '#d28c1a',
+                600: '#b3710d'
+              }
+            },
+            boxShadow: {
+              panel: '0 18px 45px -28px rgba(11, 34, 57, 0.55)'
+            }
+          }
+        }
+      };
+    </script>
     <script src="https://unpkg.com/htmx.org@2.0.4"></script>
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+      body {
+        background-color: #f4f7fb;
+        background-image:
+          radial-gradient(1100px 520px at 88% -8%, rgba(47, 122, 214, 0.13), transparent 62%),
+          radial-gradient(760px 420px at 2% 8%, rgba(210, 140, 26, 0.10), transparent 58%);
+        background-attachment: fixed;
+      }
+      .brand-mark {
+        background: linear-gradient(135deg, #1f61b6 0%, #0b2239 70%);
+        box-shadow: 0 8px 20px -10px rgba(11, 34, 57, 0.8);
+      }
+      .hero-band {
+        background: linear-gradient(125deg, #0b2239 0%, #123451 52%, #1b476b 100%);
+      }
+      .hero-glow {
+        background: radial-gradient(circle at 85% 15%, rgba(230, 180, 85, 0.24), transparent 55%);
+      }
+      .reveal-caret { transition: transform 160ms ease; }
+      [aria-expanded="true"] .reveal-caret { transform: rotate(180deg); }
+      .data-table tbody tr:nth-child(even) { background-color: #f8fafc; }
+      .data-table tbody tr:hover { background-color: #eff6ff; }
+    </style>
   </head>
-  <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
-    <header class="border-b border-slate-200 bg-white">
-      <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-        <a href="{{ url_for('index') if current_user.is_authenticated else url_for('auth.login') }}" class="text-lg font-semibold tracking-tight">CBN Composite Indices</a>
+  <body class="min-h-screen text-slate-900 antialiased">
+    <header class="sticky top-0 z-30 border-b border-white/60 bg-white/85 backdrop-blur">
+      <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3">
+        <a href="{{ url_for('index') if current_user.is_authenticated else url_for('auth.login') }}" class="flex items-center gap-3">
+          <span class="brand-mark flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold tracking-wide text-white">CBN</span>
+          <span>
+            <span class="block text-base font-semibold leading-tight tracking-tight text-ink-900">Composite Indices</span>
+            <span class="block text-[11px] font-medium uppercase tracking-[0.18em] text-brand-600">Analysis workspace</span>
+          </span>
+        </a>
         {% if current_user.is_authenticated %}
-        <nav class="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
-          <a href="{{ url_for('indices.landing') }}" class="hover:text-slate-900">Indices</a>
-          <a href="{{ url_for('indices.upload_form') }}" class="hover:text-slate-900">New run</a>
-          <a href="{{ url_for('indices.runs') }}" class="hover:text-slate-900">Runs</a>
+        <nav class="hidden items-center gap-1 rounded-xl bg-slate-100/80 p-1 text-sm font-medium text-slate-600 md:flex">
+          <a href="{{ url_for('indices.landing') }}" class="rounded-lg px-3 py-1.5 transition hover:bg-white hover:text-ink-900 hover:shadow-sm">Indices</a>
+          <a href="{{ url_for('indices.upload_form') }}" class="rounded-lg px-3 py-1.5 transition hover:bg-white hover:text-ink-900 hover:shadow-sm">New run</a>
+          <a href="{{ url_for('indices.runs') }}" class="rounded-lg px-3 py-1.5 transition hover:bg-white hover:text-ink-900 hover:shadow-sm">Runs</a>
         </nav>
         {% endif %}
         <div class="flex items-center gap-4">
           {% if current_user.is_authenticated %}
-            <span class="hidden text-sm text-slate-500 sm:inline">{{ current_user.username }}</span>
+            <span class="hidden rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 sm:inline">{{ current_user.username }}</span>
             <form method="post" action="{{ url_for('auth.sign_out') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="text-sm font-medium text-slate-600 hover:text-slate-900">Sign out</button>
+              <button type="submit" class="text-sm font-medium text-slate-600 transition hover:text-ink-900">Sign out</button>
             </form>
           {% else %}
-            <span class="text-sm text-slate-500">Analysis workspace</span>
+            <span class="text-sm text-slate-500">Secure access</span>
           {% endif %}
         </div>
       </div>
@@ -38,12 +98,15 @@
         {% if messages %}
           <div class="mb-6 space-y-3" aria-live="polite">
             {% for category, message in messages %}
-              <div class="rounded-xl border px-4 py-3 text-sm {{ 'border-emerald-200 bg-emerald-50 text-emerald-800' if category == 'success' else 'border-blue-200 bg-blue-50 text-blue-800' }}">{{ message }}</div>
+              <div class="rounded-xl border px-4 py-3 text-sm shadow-sm {{ 'border-emerald-200 bg-emerald-50 text-emerald-800' if category == 'success' else 'border-brand-200 bg-brand-50 text-brand-700' }}">{{ message }}</div>
             {% endfor %}
           </div>
         {% endif %}
       {% endwith %}
       {% block content %}{% endblock %}
     </main>
+    <footer class="mx-auto max-w-7xl px-6 pb-10 text-xs text-slate-400">
+      CBN Composite Indices · values are indexed to mean 100, standard deviation 10
+    </footer>
   </body>
 </html>

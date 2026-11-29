@@ -33,6 +33,7 @@ WINSOR = 3.0
 BLOCK_BOOTSTRAP = 4
 N_BOOTSTRAP = 300
 SEED = 404
+HYBRID_METHOD = "Hybrid PCA-FA"
 
 
 # --------------------------------------------------------------------------- #
@@ -323,7 +324,7 @@ def compute_quarterly(config: IndexConfig, data: pd.DataFrame) -> dict:
         "Equal (two level)": w_eq2,
         "PCA only": w_pca,
         f"FA only (k={k_pa})": w_fa,
-        "Hybrid PCA-FA": w_hyb,
+        HYBRID_METHOD: w_hyb,
     }
 
     reference = None
@@ -433,7 +434,7 @@ def compute_household(config: IndexConfig, data: pd.DataFrame) -> dict:
             "Equal (two level)": w_eq2,
             "PCA only": w_pca,
             f"FA only (k={k_pa})": w_fa,
-            "Hybrid PCA-FA": w_hyb,
+            HYBRID_METHOD: w_hyb,
         }
     )
 
@@ -617,9 +618,11 @@ def _assemble_result(config, z, meta, values, threshold, msa, corr, weights, ind
          "columns": ["block"] + method_names, "rows": comparison_rows}
     )
 
+    recommended, reason = _recommend_method(meta, index_series)
     sections.append(
         {"kind": "table", "key": "decision_summary", "title": "Decision summary",
-         "columns": ["item", "result"], "rows": _decision_summary(config, meta, weights, index_series, pillars)}
+         "columns": ["item", "result"],
+         "rows": _decision_summary(config, meta, index_series, pillars, recommended)}
     )
 
     result = {
@@ -627,21 +630,92 @@ def _assemble_result(config, z, meta, values, threshold, msa, corr, weights, ind
         "index_name": config.name,
         "kind": config.kind,
         "meta": meta,
+        "recommended_method": recommended,
+        "hero": _hero_from_series(index_series, recommended, reason),
         "sections": sections,
     }
     return result
 
 
-def _decision_summary(config, meta, weights, index_series, pillars):
+def _min_method_correlation(index_series):
+    """Lowest correlation between equal weights and any statistical method."""
+    if "Equal (single level)" not in index_series.columns:
+        return None
+    others = [c for c in index_series.columns if c != "Equal (single level)"]
+    values = [
+        index_series["Equal (single level)"].corr(index_series[other])
+        for other in others
+    ]
+    values = [value for value in values if pd.notna(value)]
+    return min(values) if values else None
+
+
+def _recommend_method(meta, index_series):
+    """Choose the single method promoted to the results-page headline.
+
+    Hybrid PCA-FA is the default. Weak factor structure, a non-significant
+    Bartlett test, or near-identical method series trigger the equal-weight
+    guard rail described in the final decision-summary table.
+    """
+    methods = list(index_series.columns)
+    if not methods:
+        return None, "No index series are available for this run."
+
     kmo = meta.get("kmo")
-    min_corr = None
-    if "Equal (single level)" in index_series.columns:
-        others = [c for c in index_series.columns if c != "Equal (single level)"]
-        if others:
-            min_corr = index_series["Equal (single level)"].corr(index_series[others[0]])
-            for o in others[1:]:
-                min_corr = min(min_corr, index_series["Equal (single level)"].corr(index_series[o]))
+    pval = meta.get("bartlett_p")
+    min_corr = _min_method_correlation(index_series)
+    guard_rail = False
+
+    if kmo is not None and kmo < 0.6:
+        guard_rail = True
+        reason = "KMO is below 0.6, so the factor structure is weak; equal weighting is the safer headline."
+    elif pval is not None and pval >= 0.05:
+        guard_rail = True
+        reason = "Bartlett's test is not significant; equal weighting is the safer headline."
+    elif min_corr is not None and min_corr >= 0.98:
+        guard_rail = True
+        reason = "The methods move almost identically, so the simpler equal-weighted index is the headline."
+    else:
+        reason = "The factor structure supports hybrid PCA-FA as the headline index."
+
+    if guard_rail:
+        for candidate in ("Equal (two level)", "Equal (single level)"):
+            if candidate in methods:
+                return candidate, reason
+    if HYBRID_METHOD in methods:
+        return HYBRID_METHOD, reason
+    return methods[0], reason
+
+
+def _hero_from_series(index_series, method, reason):
+    """Condense the recommended series into the value shown at the top."""
+    if not method or method not in index_series.columns:
+        method = index_series.columns[0] if len(index_series.columns) else None
+    if method is None:
+        return {}
+    values = index_series[method]
+    last = values.iloc[-1] if len(values) else None
+    previous = values.iloc[-2] if len(values) > 1 else None
+    return {
+        "method": method,
+        "period": str(index_series.index[-1]) if len(values) else None,
+        "value": _round(last, 2),
+        "change": _round(last - previous, 2) if last is not None and previous is not None else None,
+        "reason": reason,
+    }
+
+
+def _decision_summary(config, meta, index_series, pillars, recommended):
+    kmo = meta.get("kmo")
+    min_corr = _min_method_correlation(index_series)
     low_alpha = [pl for pl, a in (meta.get("alphas") or {}).items() if a is not None and a < 0.6]
+
+    if recommended == HYBRID_METHOD:
+        suggestion = "Hybrid PCA-FA with guard-rails; keep statistical weights as a robustness check"
+    elif recommended:
+        suggestion = f"{recommended}; keep statistical weights as a robustness check once the structure improves"
+    else:
+        suggestion = "not available"
 
     rows = [
         {"item": "KMO reading", "result": f"{kmo} ({'adequate' if (kmo or 0) >= 0.6 else 'inadequate'})" if kmo is not None else "not available"},
@@ -650,7 +724,7 @@ def _decision_summary(config, meta, weights, index_series, pillars):
         {"item": "Variance explained (Kaiser factors)", "result": str(meta.get("variance_explained"))},
         {"item": "Lowest correlation with single-level equal weights", "result": _round(min_corr, 3) if min_corr is not None else "n/a"},
         {"item": "Pillars with Cronbach alpha below 0.6", "result": ", ".join(low_alpha) if low_alpha else "none"},
-        {"item": "Suggested weighting", "result": "Hybrid PCA-FA with guard-rails; keep statistical weights as a robustness check"},
+        {"item": "Suggested weighting", "result": suggestion},
         {"item": "Reminder", "result": "Freeze the weights; re-estimate only at an agreed review. Confirm real data is seasonally adjusted before use."},
     ]
     return rows

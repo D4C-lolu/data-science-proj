@@ -25,6 +25,20 @@ processing, an interactive HTMX UI, and Excel/CSV/JSON exports.
 harness passed, pytest passed, and all five indices were processed end-to-end.
 See the summary below for what was fixed and verified.
 
+## Latest changes: dashboard redesign + variable registry
+
+Code complete; **not yet re-validated locally** after these edits.
+
+| Change | Where |
+| --- | --- |
+| Index definitions and the 91 indicator variables moved into PostgreSQL; migration seeds them and the application reads them through a registry at runtime. `configs.py` is now only a seed/fallback snapshot. | `migrations/versions/0002_variable_registry.py`, `app/models.py`, `app/indices/registry.py`, routes + Celery task |
+| Result contract gained `recommended_method` and `hero` (value, period, change, reason). The decision summary now reports the method actually selected, with an equal-weight guard rail for weak KMO, a non-significant Bartlett test, or near-identical methods. | `app/indices/calculators.py` |
+| Results page leads with one headline index and its own trend chart; all diagnostics are behind a "Show detailed results" reveal. Older saved results infer the headline from the decision-summary table. | `app/indices/presentation.py`, `app/templates/indices/detail.html` |
+| Palette, cards, navigation, status badges and tables restyled across all pages. | `app/templates/base.html` and the page templates |
+| Tests added for the DB-backed registry, recommendation rules, headline contract and the reveal UI; the test DB now seeds the registry. | `tests/conftest.py`, `tests/test_indices.py` |
+
+**Owner to run:** `alembic upgrade head`, then `python -m pytest` (or the Docker equivalents) before deployment. Existing deployed databases need migration `0002` applied.
+
 ---
 
 ## Stack
@@ -181,13 +195,16 @@ app/
   tasks.py               compute_indices Celery task
   indices/
     __init__.py          indices blueprint (upload, runs, detail, status, download)
-    configs.py           indicator sets for BCI/CCI/HFCI/IPI/LMCI
+    configs.py           reference indicator snapshot (seed/fallback only)
+    registry.py          DB-backed index/variable definitions
     calculators.py       shared weighting + aggregation methodology
+    presentation.py      results view model (headline + hidden detail)
     exports.py           CSV / Excel / JSON serialisation
   templates/
     base.html            shell + nav
     indices/             landing, upload, runs, _runs_table, detail, _status_badge
-migrations/versions/0001_initial_schema.py   schema source of truth
+migrations/versions/0001_initial_schema.py   users + index runs
+migrations/versions/0002_variable_registry.py index/variable registry + seed
 celery_app.py            worker entry point
 docker-compose.yml       migrate → web / worker / db / redis
 tests/                   conftest + auth tests
@@ -204,6 +221,8 @@ tests/                   conftest + auth tests
   "kind": "quarterly",                 # or "household"
   "meta": {n, p, missing_values, kmo, bartlett_chi2, bartlett_df, bartlett_p,
            k_kaiser, k_parallel, variance_explained, alphas: {pillar: value}},
+  "recommended_method": "Hybrid PCA-FA",   # chosen by the decision rules
+  "hero": {method, period, value, change, reason},  # single headline index
   "sections": [                        # ordered, each table or chart
     {"kind": "table", "key": "indicators",   "title": "...", "columns": [...], "rows": [...]},
     {"kind": "table", "key": "weights", ...},
