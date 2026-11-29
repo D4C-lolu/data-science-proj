@@ -27,7 +27,7 @@ See the summary below for what was fixed and verified.
 
 ## Latest changes: dashboard redesign + variable registry
 
-Code complete; **not yet re-validated locally** after these edits.
+Validated locally with Docker: `alembic upgrade head`, `python -m pytest` (33 passed), `qa_verify.py` (143 passed), and the HTTP end-to-end run (154 passed).
 
 | Change | Where |
 | --- | --- |
@@ -37,7 +37,7 @@ Code complete; **not yet re-validated locally** after these edits.
 | Palette, cards, navigation, status badges and tables restyled across all pages. | `app/templates/base.html` and the page templates |
 | Tests added for the DB-backed registry, recommendation rules, headline contract and the reveal UI; the test DB now seeds the registry. | `tests/conftest.py`, `tests/test_indices.py` |
 
-**Owner to run:** `alembic upgrade head`, then `python -m pytest` (or the Docker equivalents) before deployment. Existing deployed databases need migration `0002` applied.
+Deployment note: existing deployed databases still need migration `0002` applied (`docker compose run --rm migrate` or `sudo ./deploy.sh`).
 
 ---
 

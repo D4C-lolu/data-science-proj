@@ -117,7 +117,7 @@
   (function () {
     Plotly.newPlot('chart-trend', [{
       x: {{ view.trend.x | tojson }},
-      y: {{ view.trend.values | tojson }},
+      y: {{ view.trend['values'] | tojson }},
       mode: 'lines+markers',
       type: 'scatter',
       name: {{ view.trend.method | tojson }},

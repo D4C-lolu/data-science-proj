@@ -255,6 +255,20 @@ def _diagnostics(corr: np.ndarray, n_effective: float, p: int):
     return kmo, msa, bartlett_chi2, p * (p - 1) // 2, p_value
 
 
+def _period_labels(data: pd.DataFrame, index, period_col) -> list[str]:
+    """Label each retained row with its period, deduplicating repeated labels."""
+    if period_col not in data.columns:
+        return [str(position) for position in index]
+    seen: dict[str, int] = {}
+    labels = []
+    for value in data.loc[index, period_col]:
+        label = str(value)
+        count = seen.get(label, 0)
+        seen[label] = count + 1
+        labels.append(label if count == 0 else f"{label} ({count + 1})")
+    return labels
+
+
 def _prepare_frame(raw: pd.DataFrame, cols, polarity) -> pd.DataFrame:
     frame = raw[cols].copy()
     for c in cols:
@@ -299,6 +313,8 @@ def compute_quarterly(config: IndexConfig, data: pd.DataFrame) -> dict:
     missing_mask = data.reindex(columns=cols).apply(pd.to_numeric, errors="coerce").isna()
 
     z = _prepare_frame(data, cols, polarity)
+    retained_rows = z.index.copy()
+    z.index = _period_labels(data, retained_rows, config.period_col)
     n, p = z.shape
 
     corr = np.corrcoef(z.values.T)
@@ -334,7 +350,7 @@ def compute_quarterly(config: IndexConfig, data: pd.DataFrame) -> dict:
             ref_col = candidate
             break
     if ref_col is not None:
-        aligned_ref = data.loc[z.index, ref_col].astype(float).values
+        aligned_ref = data.loc[retained_rows, ref_col].astype(float).values
         w_ref, ref_corr = weights_reference(z, aligned_ref, cols)
         weight_frames["Reference-based"] = w_ref
         reference = {"correlations": ref_corr, "name": ref_col, "values": aligned_ref}
