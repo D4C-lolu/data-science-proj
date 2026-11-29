@@ -128,4 +128,4 @@ Docker volumes are not removed by the service stop, so the database, uploads, an
 - `deploy.sh` no longer clones the placeholder `YOUR_ORG` repo, installs Docker on every run, or deletes the default Nginx site.
 - The web container publishes only to `127.0.0.1`; Nginx is the only public entrypoint.
 - `.env` is never synced from the source checkout and is mode `600`.
-- Upload templates are generated from `app/indices/configs.py` and served at `/indices/template/<code>?fmt=csv|xlsx`, so they stay in sync with the calculator definitions.
+- Upload templates are generated from the PostgreSQL index/variable registry via `app/indices/registry.py` and served at `/indices/template/<code>?fmt=csv|xlsx`, so they stay in sync with the database-backed definitions. Apply migration `0002_variable_registry` before deploying this version.
