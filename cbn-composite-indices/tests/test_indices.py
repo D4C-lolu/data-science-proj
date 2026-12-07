@@ -346,3 +346,55 @@ def test_detail_page_shows_hero_and_hides_diagnostics(client):
     assert "Show detailed results" in html
     assert 'id="details-panel" class="mt-5 hidden' in html
     assert "Correlation matrix" in html
+
+
+def test_detail_page_shows_headline_weights_and_chart_downloads(client):
+    _login(client)
+    upload_resp = client.post(
+        "/indices/upload",
+        data={
+            "index_type": "BCI",
+            "dataset": (io.BytesIO(_bci_csv()), "bci.csv"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=False,
+    )
+    run_id = upload_resp.headers["Location"].rstrip("/").split("/")[-1]
+
+    result = client.get(f"/indices/{run_id}").get_data(as_text=True)
+
+    # Weights card for the headline method, placed after Cronbach's alpha.
+    assert "Weights used ·" in result
+    assert "Business Confidence Index" in result
+    alpha_pos = result.find("Cronbach's alpha by pillar")
+    weights_pos = result.find("Weights used ·")
+    assert alpha_pos != -1 and weights_pos != -1 and alpha_pos < weights_pos
+
+    # Chart title, axis labels and the chart-only download link.
+    assert "trend)" in result
+    assert "yaxis: { title: \"Index\"" in result
+    assert "type: 'category'" in result
+    assert f"/indices/{run_id}/download/trend" in result
+
+
+def test_trend_download_returns_period_and_index(client, app):
+    _login(client)
+    upload_resp = client.post(
+        "/indices/upload",
+        data={
+            "index_type": "BCI",
+            "dataset": (io.BytesIO(_bci_csv()), "bci.csv"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=False,
+    )
+    run_id = upload_resp.headers["Location"].rstrip("/").split("/")[-1]
+
+    response = client.get(f"/indices/{run_id}/download/trend")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
+    lines = text.strip().splitlines()
+    assert lines[0] == "period,index"
+    assert lines[1].split(",")[0] == "2023Q1"
+    assert len(lines) == 9  # header + 8 quarters
+    assert f"bci_{run_id}_trend.csv" in response.headers["Content-Disposition"]

@@ -238,6 +238,9 @@ def run_download(run_id, fmt):
     if fmt == "csv":
         payload = exports.to_csv(result).encode("utf-8")
         return _send_bytes(payload, f"{base}.csv", "text/csv")
+    if fmt == "trend":
+        payload = exports.to_trend_csv(result).encode("utf-8")
+        return _send_bytes(payload, f"{base}_trend.csv", "text/csv")
     if fmt in {"xlsx", "excel"}:
         payload = exports.to_excel(result)
         return _send_bytes(payload, f"{base}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

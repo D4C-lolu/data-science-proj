@@ -67,6 +67,31 @@ def to_csv(result):
     return "\n".join(lines) + "\n"
 
 
+def to_trend_csv(result):
+    """Return a two-column CSV (period, index) for the headline trend only.
+
+    This mirrors exactly what the results-page trend chart plots: the periods
+    on the x-axis and the recommended method's index values on the y-axis.
+    """
+    chart = next(
+        (s for s in result.get("sections", []) if s["key"] == "index_series" and s["kind"] == "chart"),
+        None,
+    )
+    if chart is None:
+        return ""
+    method = (result.get("hero") or {}).get("method")
+    series = chart.get("series") or {}
+    if method not in series:
+        method = next(iter(series), None)
+    if method is None:
+        return ""
+
+    lines = ["period,index"]
+    for period, value in zip(chart.get("x", []), series.get(method, [])):
+        lines.append(",".join([_csv_cell(period), _csv_cell(value)]))
+    return "\n".join(lines) + "\n"
+
+
 def _csv_cell(value):
     if value is None:
         return ""

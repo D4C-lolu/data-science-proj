@@ -16,6 +16,50 @@ def _find_chart(sections, key):
     )
 
 
+def _find_table(sections, key):
+    return next(
+        (section for section in sections if section.get("key") == key and section.get("kind") == "table"),
+        None,
+    )
+
+
+def _headline_weights(sections, method):
+    """Weights used by the headline method, as ``{id, label, pillar, weight}`` rows.
+
+    The weights table stores one column per method — including every
+    alternative — so this filters the rows down to the method that actually
+    produced the headline index. Pillars come from the same rows, so the
+    display stays faithful to the run.
+    """
+    if not method:
+        return {}
+    table = _find_table(sections, "weights")
+    if table is None or method not in (table.get("columns") or []):
+        return {}
+
+    pillar_by_id = {}
+    indicators = _find_table(sections, "indicators")
+    if indicators and "pillar" in (indicators.get("columns") or []):
+        pillar_by_id = {row.get("id"): row.get("pillar") for row in indicators.get("rows", [])}
+
+    rows = []
+    for row in table.get("rows", []):
+        value = row.get(method)
+        if value is None:
+            continue
+        rows.append(
+            {
+                "id": row.get("id"),
+                "label": row.get("label"),
+                "pillar": pillar_by_id.get(row.get("id")),
+                "weight": value,
+            }
+        )
+    if not rows:
+        return {}
+    return {"method": method, "rows": rows}
+
+
 def _series_hero(chart, method, reason):
     series = chart.get("series") or {}
     if method not in series:
@@ -87,7 +131,7 @@ def build_result_view(result):
         trend = {
             "x": trend_section.get("x", []),
             "values": values,
-            "y_title": trend_section.get("y_title", ""),
+            "y_title": "Index",
             "method": hero["method"],
         }
 
@@ -104,4 +148,5 @@ def build_result_view(result):
         "charts": secondary_charts,
         "tables": tables,
         "meta": result.get("meta") or {},
+        "headline_weights": _headline_weights(sections, hero.get("method")),
     }
